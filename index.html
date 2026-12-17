@@ -85,6 +85,12 @@
         <div class="muted small" id="subdbNote" style="margin-top:8px"></div>
       </div>
 
+      <div class="card hidden" id="fpCard">
+        <h2>Focus pack · H.F. Traders <span class="muted small">(month to date · FP ACH = pieces · FP VALUE ACH = sub-DBs billed 1 pc or more · products and targets in Settings)</span></h2>
+        <div class="scroll"><table id="fpTable" class="tbl subdb fp"></table></div>
+        <div class="muted small" id="fpNote" style="margin-top:8px"></div>
+      </div>
+
       <div class="card">
         <div class="card-head">
           <h2>Brand and sub-brand <span class="muted small">(click a row to open or close it · outlets = distribution)</span></h2>
@@ -228,6 +234,28 @@
           <span class="dbbCount muted small"></span>
         </div>
         <div class="dbbList"></div>
+      </div>
+      <div class="card dbb" data-key="FP">
+        <h2>Focus pack products <span class="muted small">(H.F. Traders only · a sub-DB billed 1 pc or more counts once)</span></h2>
+        <label class="field">Name <input class="dbbLabel" type="text"></label>
+        <div class="dbbMode muted small"></div>
+        <div class="filters">
+          <select class="fBrand" title="Brand"></select>
+          <select class="fSub" title="Sub-brand"></select>
+          <select class="fCat" title="Category"></select>
+        </div>
+        <div class="filters">
+          <input class="dbbSearch" type="text" placeholder="Search, e.g. FC WSH 50g">
+          <label class="inline small"><input type="checkbox" class="fTicked"> Ticked only</label>
+        </div>
+        <div class="filters">
+          <button type="button" class="tickAll">Tick all shown</button>
+          <button type="button" class="untickAll">Untick all shown</button>
+          <span class="dbbCount muted small"></span>
+        </div>
+        <div class="dbbList"></div>
+        <h2 style="margin-top:16px">Focus pack targets for the month <span class="muted small">(per SSR)</span></h2>
+        <div class="scroll"><table id="fpTargets" class="tbl inputs"></table></div>
       </div>
     </div>
     <div class="row buttons">

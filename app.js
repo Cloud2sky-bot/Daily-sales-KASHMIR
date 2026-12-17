@@ -143,6 +143,7 @@ function fill(s) {
     spark: s.spark ?? "",
     psr_targets: s.psr_targets ?? {},
     subdb: s.subdb ?? [],
+    fp_targets: s.fp_targets ?? {},
     layout: s.layout ?? {},   // PSR Targets headers: { earning, pay1, pay2 }
     _new: !!s._new,
   };
@@ -259,10 +260,10 @@ function run(reportDate) {
   const g = general();
   const res = pyCall(
     "a = json.loads(ARGS)\njson.dumps(web_api.process('/home/pyodide/in.xlsx', '/home/pyodide/out.xlsx', a['rd'], a['spec'], a['codes'], a['total'], a['psr'], a['extras']))",
-    { rd: reportDate, spec: st.dbb, codes: g.codes, total: g.total_label, psr: st.psr_targets, extras: { ...st.layout, hq: st.hq, subdb: st.subdb } });
+    { rd: reportDate, spec: st.dbb, codes: g.codes, total: g.total_label, psr: st.psr_targets, extras: { ...st.layout, hq: st.hq, subdb: st.subdb, fp: (st.dbb || {}).FP, fp_targets: st.fp_targets } });
   S.res = res;
   S.outBytes = S.py.FS.readFile("/home/pyodide/out.xlsx");
-  save(KEY.items, { month: res.month, file: S.fileName, items: res.items,
+  save(KEY.items, { month: res.month, file: S.fileName, items: res.items, ss_items: res.ss_items,
     dists: res.dists.map((d) => ({ partner: d.partner, code: d.code, name: d.name })),
     psr: res.targets_table.filter((r) => !r.total).map((r) => ({ dist: r.dist, name: r.name })) });
   const g0 = general(), known = g0.salesmen || [];
@@ -423,6 +424,7 @@ function renderTargets(res, st) {
   }
   $("psrLayout").innerHTML = h;
   renderSubdb(res);
+  renderFp(res);
 }
 
 // ---------------------------------------------------------------- brands
@@ -569,6 +571,8 @@ function renderSettings() {
   renderPsr();
   subEdit = JSON.parse(JSON.stringify(s.subdb || []));
   renderSubEdit();
+  fpEdit = JSON.parse(JSON.stringify(s.fp_targets || {}));
+  renderFpTargets();
   const g = general();
   const dists = (load(KEY.items, {}).dists) || Object.entries(g.codes).map(([partner, code]) => ({ partner, code }));
   $("s_total").value = g.total_label;
@@ -580,10 +584,13 @@ const titleCase = (s) => String(s || "").toLowerCase().replace(/\b\w/g, (c) => c
 
 // DBB product pickers: filters (brand / sub-brand / category / search / ticked only) + tick all shown
 function dbbState(card) {
-  const key = card.dataset.key, spec = editing.s.dbb[key];
-  // built-in product list + whatever the last processed file had (the file wins: it has pieces)
+  const key = card.dataset.key;
+  if (key === "FP" && !editing.s.dbb.FP) editing.s.dbb.FP = { label: "Focus pack", items: [] };
+  const spec = editing.s.dbb[key];
+  // built-in product list + whatever the last processed file had (the file wins: it has pieces);
+  // Focus pack: the H.F. Traders products instead of the GT-Retail ones
   const byLot = new Map(S.catalog.map((it) => [it.lot, { ...it }]));
-  for (const it of (load(KEY.items, {}).items) || []) byLot.set(it.lot, { ...(byLot.get(it.lot) || {}), ...it });
+  for (const it of (load(KEY.items, {})[key === "FP" ? "ss_items" : "items"]) || []) byLot.set(it.lot, { ...(byLot.get(it.lot) || {}), ...it });
   const items = [...byLot.values()];
   const chosen = new Set(spec.items || []);
   const isOn = (it) => (spec.items ? chosen.has(it.lot) : !!it["auto_" + spec.auto]);
@@ -599,7 +606,9 @@ function fillSelect(sel, allText, values) {
 function renderDbb(card) {
   const { key, spec, items } = dbbState(card);
   card.querySelector(".dbbLabel").value = spec.label;
-  card.querySelector(".dbbMode").innerHTML = spec.items
+  card.querySelector(".dbbMode").innerHTML = key === "FP"
+    ? `Counting the <b>${(spec.items || []).length}</b> ticked products, H.F. Traders sales only. Pieces show what H.F. Traders billed this month.`
+    : spec.items
     ? `Counting the <b>${spec.items.length}</b> ticked products. <a href="#" class="toAuto">Use the automatic rule instead</a>`
     : `Automatic: ${esc(AUTO_TEXT[spec.auto] || spec.auto)}. Ticking or unticking below switches to your own list.`;
   const toAuto = card.querySelector(".toAuto");
@@ -627,8 +636,10 @@ function dbbShown(card, items, isOn) {
 }
 
 function setTicked(card, lots) {
-  const { key, spec } = dbbState(card);
-  editing.s.dbb[key] = { label: card.querySelector(".dbbLabel").value.trim() || spec.label, items: [...lots].sort(), auto: spec.auto };
+  const { key, spec, items } = dbbState(card);
+  // keep ticked products that are not in the list (not billed this month), so a click elsewhere never drops them
+  const listed = new Set(items.map((it) => it.lot)), keep = (spec.items || []).filter((l) => !listed.has(l));
+  editing.s.dbb[key] = { label: card.querySelector(".dbbLabel").value.trim() || spec.label, items: [...new Set([...lots, ...keep])].sort(), auto: spec.auto };
   renderDbb(card);
 }
 
@@ -773,6 +784,11 @@ function saveSettingsForm() {
   s.psr_targets = JSON.parse(JSON.stringify(psrEdit));
   s.subdb = subEdit.map((r) => ({ name: (r.name || "").trim(), ssr: (r.ssr || "").trim(), town: (r.town || "").trim(), tgt: String(r.tgt ?? "").trim() }))
     .filter((r) => r.name);
+  s.fp_targets = {};
+  for (const [k, v] of Object.entries(fpEdit)) {
+    const q = String(v.qty ?? "").trim(), e = String(v.eco ?? "").trim();
+    if (q || e) s.fp_targets[k] = { qty: q, eco: e };
+  }
   s.layout = { earning: $("l_earn").value.trim(), pay1: $("l_pay1").value.trim(), pay2: $("l_pay2").value.trim(),
     bill_min: $("l_billmin").value.trim(), selective: $("l_selective").checked, ss: $("l_ss").checked };
   document.querySelectorAll(".card.dbb").forEach((card) => {
@@ -883,6 +899,22 @@ function addSuperStockistTarget() {
     const st = settingsFor("2026-12"); st.targets = { ...st.targets, sec: "69.3" }; storeSettings("2026-12", st);
   }
 }
+// Focus pack (H.F. Traders): GFW 50 = Garnier face wash 50g packs; targets per SSR from his SUB DB sheet
+const SEED_FP = {
+  label: "GFW 50",
+  items: ["GAR BC FC WSH 50g-R", "GAR MN ACN FIG FC WSH 50g POFF-P", "GAR MN ACN FIG FC WSH 50g-R", "GAR MN BRI POW FC WSH DUO 50g-R",
+    "GAR MN BRI POW FC WSH FW 50g POFF-P", "GAR MN OL FC WSH 50g POFF-P", "GAR MN OL FC WSH 50g-R", "GAR SKIN PA Neem FW 50g."],
+};
+const SEED_FP_TARGETS = { "SAHIL SHAFI": { qty: "72", eco: "3" }, "SUHAIL REYAZ": { qty: "72", eco: "3" }, "AAKIF HUSSAIN": { qty: "72", eco: "3" } };
+function addFpSeed() {
+  const all = allSettings(), s = all["2026-12"];
+  if (s && !(s.dbb && s.dbb.FP)) {
+    const st = settingsFor("2026-12");
+    st.dbb = { ...st.dbb, FP: JSON.parse(JSON.stringify(SEED_FP)) };
+    if (!Object.keys(st.fp_targets || {}).length) st.fp_targets = JSON.parse(JSON.stringify(SEED_FP_TARGETS));
+    storeSettings("2026-12", st);
+  }
+}
 // Dec 2026 set up before the sub-distributor list was added
 function addSubdbSeed() {
   const all = allSettings(), s = all["2026-12"];
@@ -961,6 +993,7 @@ function wire() {
   $("psrAddBtn").onclick = addSalesman;
   $("psrAddName").onkeydown = (e) => { if (e.key === "Enter") addSalesman(); };
   $("psrWhat").onchange = renderPsr;
+  $("subdbEdit").addEventListener("change", renderFpTargets); // a new SSR name shows in the focus pack targets
   $("subAdd").onclick = () => { subEdit.push({ name: "", ssr: subEdit.length ? subEdit[subEdit.length - 1].ssr : "", town: "", tgt: "" }); renderSubEdit(); };
   $("subCopy").onclick = () => {
     const all = allSettings(), cur = editing.month;
@@ -1023,12 +1056,48 @@ function subSum() {
   for (const r of subEdit) { const v = num(r.tgt) || 0; all += v; const k = (r.ssr || "—").trim().toUpperCase(); by[k] = (by[k] || 0) + v; }
   $("subSum").textContent = subEdit.length ? "  Targets: " + Object.entries(by).map(([k, v]) => `${k} ₹${v.toLocaleString("en-IN")}`).join(" · ") + ` · all ₹${all.toLocaleString("en-IN")}` : "";
 }
+
+// ---------------------------------------------------------------- focus pack (H.F. Traders)
+let fpEdit = {}; // working copy of the month's focus pack targets per SSR while on Settings
+function renderFp(res) {
+  const t = res.fp, card = $("fpCard");
+  card.classList.toggle("hidden", !t);
+  if (!t) return;
+  const f = (x) => (x == null ? "" : Math.round(x).toLocaleString("en-IN"));
+  let h = `<tr><th class="band" colspan="5">Focus pack - ${esc(t.label)}</th></tr>` +
+    `<tr><th class="left">SSR NAME</th><th>FP VALUE TGT</th><th>FP ACH</th><th>FP ECO TGT</th><th>FP VALUE ACH</th></tr>`;
+  for (const r of t.rows) h += `<tr><td class="nm">${esc(r.ssr)}</td><td>${f(r.qty_tgt)}</td><td>${f(r.qty)}</td><td>${f(r.eco_tgt)}</td><td>${f(r.eco)}</td></tr>`;
+  $("fpTable").innerHTML = h;
+  $("fpNote").textContent = t.products ? "" : "No focus pack products are ticked yet. Pick them in Settings.";
+}
+function fpSsrs() {
+  const out = [], seen = new Set();
+  const add = (n) => { const v = String(n || "").trim(); if (v && !seen.has(v.toUpperCase())) { seen.add(v.toUpperCase()); out.push(v); } };
+  subEdit.forEach((r) => add(r.ssr));
+  Object.keys(fpEdit).forEach(add);
+  ((S.res && S.res.fp && S.res.fp.rows) || []).forEach((r) => add(r.ssr));
+  return out;
+}
+function renderFpTargets() {
+  const ssrs = fpSsrs();
+  let h = `<tr><th class="left">SSR</th><th>FP value target (pcs)</th><th>FP ECO target (sub-DBs)</th></tr>`;
+  for (const n of ssrs) {
+    const k = Object.keys(fpEdit).find((x) => x.toUpperCase() === n.toUpperCase()) || n, t = fpEdit[k] || {};
+    h += `<tr><td class="left">${esc(n)}</td>` +
+      `<td><input type="number" min="0" step="1" class="fpIn" data-k="${esc(k)}" data-f="qty" value="${esc(t.qty ?? "")}"></td>` +
+      `<td><input type="number" min="0" step="1" class="fpIn" data-k="${esc(k)}" data-f="eco" value="${esc(t.eco ?? "")}"></td></tr>`;
+  }
+  if (!ssrs.length) h += `<tr><td colspan="3" class="left muted">SSRs show here once they are in the sub-distributor list.</td></tr>`;
+  $("fpTargets").innerHTML = h;
+  document.querySelectorAll(".fpIn").forEach((el) => (el.oninput = () => { (fpEdit[el.dataset.k] = fpEdit[el.dataset.k] || {})[el.dataset.f] = el.value; }));
+}
 function renderSettingsKeep(m) { editing = { month: m }; renderSettings(); }
 
 applySetupLink();
 addSuperStockistCode();
 addSuperStockistTarget();
 addSubdbSeed();
+addFpSeed();
 wire();
 fetch("products.json").then((r) => r.json()).then((j) => {
   S.catalog = j.items || [];

@@ -419,9 +419,9 @@ def psr_layout(blocks, rd, st, dbb_labels, extras, pace):
 # ---------------------------------------------------------------- Sub DB tab (Srinagar: H.F. Traders only)
 # His sheet: SUB DB NAME / SSR NAME / Town / <MON> TGT / Ach / ACH %, a TOTAL row per SSR (orange) and
 # ALL TOTAL (yellow).
-def subdb_layout(table, rd, st):
+def subdb_layout(table, rd, st, fp=None):
     S = X.Sheet()
-    for c, w in {1: 30, 2: 20, 3: 24, 4: 14, 5: 14, 6: 10}.items():
+    for c, w in {1: 30, 2: 20, 3: 24, 4: 14, 5: 14, 6: 10, 7: 3, 8: 24, 9: 15, 10: 11, 11: 14, 12: 16}.items():
         S.widths[c] = w
     edge = {s: ("thin", "000000") for s in ("left", "right", "top", "bottom")}
 
@@ -465,6 +465,18 @@ def subdb_layout(table, rd, st):
     S.set(r, 4, t["tgt"], cell(fmt=IND, bold=True, fill="FFFF00", h="right"))
     S.set(r, 5, t["ach"], cell(fmt=IND, bold=True, fill="FFFF00", h="right"))
     S.set(r, 6, t["pct"], cell(fmt="0%", bold=True, fill="FFFF00"))
+    # Focus pack table to the right (his sheet: green title, yellow heads, one row per SSR)
+    if fp:
+        S.merge(3, 8, 3, 12, f"Focus pack - {fp['label']}", cell(size=13, bold=True, fill="00B050"))
+        for c, h in enumerate(["SSR NAME", "FP VALUE TGT", "FP ACH", "FP ECO TGT", "FP VALUE ACH"], 8):
+            S.set(4, c, h, cell(size=11, bold=True, fill="FFFF00"))
+        for i, row in enumerate(fp["rows"]):
+            rr = 5 + i
+            S.set(rr, 8, row["ssr"], cell(bold=True, h="left", indent=1))
+            S.set(rr, 9, row["qty_tgt"], cell(fmt="#,##0", h="right"))
+            S.set(rr, 10, row["qty"], cell(fmt="#,##0", h="right"))
+            S.set(rr, 11, row["eco_tgt"], cell(fmt="#,##0", h="right"))
+            S.set(rr, 12, row["eco"], cell(fmt="#,##0", h="right"))
     return S
 
 

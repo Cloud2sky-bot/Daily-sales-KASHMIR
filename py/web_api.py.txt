@@ -169,6 +169,71 @@ def _key(s):
     return " ".join(str(s or "").upper().split())
 
 
+def _typed_ssrs(subdb_spec, more=()):
+    out = []
+    for s in list(subdb_spec or []) + [{"ssr": m} for m in more]:
+        n = str(s.get("ssr") or "").strip()
+        if n and _key(n) not in [_key(x) for x in out]:
+            out.append(n)
+    return out
+
+
+def _match_ssr(data_name, typed):
+    """An SSR name from the file matches a typed one that starts the same way (Aakif Hussain Wani = AAKIF HUSSAIN)."""
+    k = _key(data_name)
+    for t in typed:
+        if k.startswith(_key(t)) or _key(t).startswith(k):
+            return t
+    return B.norm(data_name)
+
+
+def _ss_rows(tabs, rd):
+    start = rd.replace(day=1)
+    for t in tabs:
+        if t.get("value_only"):
+            for r in t["rows"]:
+                if r["_date"] and start <= r["_date"] <= rd:
+                    yield r
+
+
+def _ss_items(tabs, rd):
+    """Products billed by the super stockist (H.F. Traders) this month - the Focus pack product list."""
+    pcs, info = defaultdict(float), {}
+    for r in _ss_rows(tabs, rd):
+        lot = B.norm(r.get("Item Lot"))
+        if lot:
+            pcs[lot] += float(r.get("Quantity") or 0)
+            info.setdefault(lot, {"item": B.norm(r.get("Item")), "brand": B.norm(r.get("Brand")),
+                                  "sub": B.norm(r.get("Sub-Brand")), "cat": B.norm(r.get("Category"))})
+    return [{"lot": lot, **info[lot], "pcs": round(q, 2)} for lot, q in sorted(pcs.items(), key=lambda kv: kv[0].lower())]
+
+
+def fp_table(tabs, rd, fp, fp_targets, subdb_spec):
+    """Focus pack (Srinagar, his SUB DB sheet): H.F. Traders only. Per SSR: FP ACH = pieces of the focus
+    products billed this month; FP VALUE ACH = sub-distributors billed 1 pc or more of them (each counts once).
+    Targets (pieces, sub-distributors) per SSR from Settings."""
+    if not any(t.get("value_only") for t in tabs):
+        return None
+    fp = fp or {}
+    lots = {B.norm(x) for x in fp.get("items") or []}
+    typed = _typed_ssrs(subdb_spec, more=list((fp_targets or {}).keys()))
+    order = list(typed)
+    qty, outs = defaultdict(float), defaultdict(lambda: defaultdict(float))
+    for r in _ss_rows(tabs, rd):
+        ssr = _match_ssr(r.get("PSR Name"), typed)
+        if _key(ssr) not in [_key(x) for x in order]:
+            order.append(ssr)
+        if B.norm(r.get("Item Lot")) in lots:
+            q = float(r.get("Quantity") or 0)
+            qty[_key(ssr)] += q
+            outs[_key(ssr)][_key(r.get("Purchase Point"))] += q
+    tmap = {_key(k): (v or {}) for k, v in (fp_targets or {}).items()}
+    rows = [{"ssr": s, "qty_tgt": _target(tmap.get(_key(s), {}).get("qty")), "qty": round(qty[_key(s)], 2),
+             "eco_tgt": _target(tmap.get(_key(s), {}).get("eco")),
+             "eco": sum(1 for q in outs[_key(s)].values() if q >= 1)} for s in order]
+    return {"label": str(fp.get("label") or "Focus pack").strip(), "rows": rows, "products": len(lots)}
+
+
 def subdb_table(tabs, rd, spec):
     """Sub-distributor report (Srinagar): H.F. Traders only - the value-only (super stockist) tabs, never the
     PSR distributors. Ach = CLP billed to each sub-distributor (Purchase Point) this month up to the report
@@ -198,19 +263,9 @@ def subdb_table(tabs, rd, spec):
         used.add(_key(name))
         rows.append({"name": name, "ssr": str(s.get("ssr") or "").strip(), "town": str(s.get("town") or "").strip(),
                      "tgt": _target(s.get("tgt")), "ach": round(ach.get(_key(name), 0), 2), "listed": True})
-    typed = []
-    for r in rows:
-        if r["ssr"] and r["ssr"] not in typed:
-            typed.append(r["ssr"])
-
-    def ssr_for(data_name):
-        k = _key(data_name)
-        for t in typed:
-            if k.startswith(_key(t)) or _key(t).startswith(k):
-                return t
-        return data_name
+    typed = _typed_ssrs(spec)
     for k in sorted(k for k in ach if k not in used):
-        rows.append({"name": shown[k], "ssr": ssr_for(who[k].most_common(1)[0][0]), "town": "", "tgt": None,
+        rows.append({"name": shown[k], "ssr": _match_ssr(who[k].most_common(1)[0][0], typed), "town": "", "tgt": None,
                      "ach": round(ach[k], 2), "listed": False})
     pct = lambda t, a: (a / t) if t else None
     groups = {}
@@ -318,6 +373,8 @@ def process(src, out=None, report_date=None, spec=None, codes=None, total_label=
         result["psr_layout"] = dist_blocks(result["targets_table"], dists)
     result["extras"] = extras
     result["subdb"] = subdb_table(tabs, rd, extras.get("subdb"))
+    result["fp"] = fp_table(tabs, rd, extras.get("fp"), extras.get("fp_targets"), extras.get("subdb"))
+    result["ss_items"] = _ss_items(tabs, rd)
     if out:
         with zipfile.ZipFile(src) as z:
             st = X.Styles(z.read("xl/styles.xml").decode("utf-8"))
@@ -333,7 +390,7 @@ def process(src, out=None, report_date=None, spec=None, codes=None, total_label=
         sheet = ST.layout(tabs, rd, st, brands=result["brands"], types=result["types"])
         psheet = ST.psr_layout(result["psr_layout"], rd, st, result["dbb_labels"], extras, result["pace"])
         sname = free(ST.SUB_TAB) if result["subdb"] else None
-        ssheet = ST.subdb_layout(result["subdb"], rd, st) if result["subdb"] else None
+        ssheet = ST.subdb_layout(result["subdb"], rd, st, result["fp"]) if result["subdb"] else None
         styles = st.patched()
         step = out + ".step1"
         changed = set(X.inject(src, step, name, sheet.xml(tab_color=ST.NAVY), styles, position=0))
