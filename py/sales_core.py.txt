@@ -184,7 +184,8 @@ def read_tabs(path):
         # the col A header is sometimes typed over by hand (Punjab had a time in A1),
         # so take the distributor name from the first data cell of column A
         partner = next((v for v in col_a if v), "") or ws.title
-        tabs.append({"name": ws.title, "partner": partner, "code": short_code(partner),
+        value_only = all(norm(d.get("Channel")) in VALUE_ONLY for d in rows)
+        tabs.append({"name": ws.title, "partner": partner, "code": short_code(partner), "value_only": value_only,
                      "header": header, "rows": rows})
     wb.close()
     return tabs

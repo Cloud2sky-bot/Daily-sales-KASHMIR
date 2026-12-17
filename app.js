@@ -256,7 +256,7 @@ function run(reportDate) {
   const g = general();
   const res = pyCall(
     "a = json.loads(ARGS)\njson.dumps(web_api.process('/home/pyodide/in.xlsx', '/home/pyodide/out.xlsx', a['rd'], a['spec'], a['codes'], a['total'], a['psr'], a['extras']))",
-    { rd: reportDate, spec: st.dbb, codes: g.codes, total: g.total_label, psr: st.psr_targets, extras: st.layout });
+    { rd: reportDate, spec: st.dbb, codes: g.codes, total: g.total_label, psr: st.psr_targets, extras: { ...st.layout, hq: st.hq } });
   S.res = res;
   S.outBytes = S.py.FS.readFile("/home/pyodide/out.xlsx");
   save(KEY.items, { month: res.month, file: S.fileName, items: res.items,
@@ -399,7 +399,7 @@ function renderTargets(res, st) {
   const f = (k, x) => (x == null ? "" : k === "sec" ? Math.round(x).toLocaleString("en-IN") : int(Math.round(x * 100) / 100));
   let h = "";
   for (const b of res.psr_layout || []) {
-    h += `<div class="psrBlock"><div class="psrTitle"><span class="nm">${esc(b.title)} -</span>` +
+    h += `<div class="psrBlock"><div class="psrTitle"><span class="nm">${esc(b.title)}</span>` +
       `<span class="earn">${earnTxt ? "Total Earning - " + esc(earnTxt) : ""}</span></div>`;
     for (const half of LAY) {
       h += `<table class="lay"><tr><th class="hd" rowspan="2">PSR Name</th>` +

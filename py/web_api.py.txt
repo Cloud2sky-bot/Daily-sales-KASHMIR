@@ -165,6 +165,26 @@ def dist_blocks(rows, dists):
     return out
 
 
+def hq_block(rows, dists, hq, psr_targets):
+    """Srinagar layout: every PSR in one block titled with the HQ name, no distributor names; salesmen of a
+    value-only tab (the super stockist, H.F. Traders) are left out. Order: as in Settings' salesman targets,
+    then A-Z. TOTAL: target = sum of the PSRs' targets, ach = the PSR distributors' own month to date
+    (Bill cut: the PSRs' days added up)."""
+    psr_d = [d for d in dists if not d.get("value_only")]
+    codes = {d["code"] for d in psr_d}
+    keys = [k.strip().upper() for k in (psr_targets or {})]
+    pos = lambda r: keys.index(f'{r["dist"]}|{r["name"].strip()}'.upper()) if f'{r["dist"]}|{r["name"].strip()}'.upper() in keys else 999
+    rs = sorted((r for r in rows if not r["total"] and r["dist"] in codes), key=lambda r: (pos(r), r["name"].lower()))
+    if not rs:
+        return []
+    tot = {"dist": "", "name": "TOTAL", "total": True}
+    for b, _, tk in TARGET_BLOCKS:
+        tgts = [r[b]["tgt"] for r in rs if r[b]["tgt"] is not None]
+        ach = sum(r[b]["ach"] for r in rs) if b == "bill" else sum((d[tk] or 0) for d in psr_d)
+        tot[b] = _block(sum(tgts) if tgts else None, ach)
+    return [{"code": "HQ", "title": (hq or "HQ").strip(), "rows": rs, "total": tot}]
+
+
 def process(src, out=None, report_date=None, spec=None, codes=None, total_label=None, psr_targets=None,
             extras=None):
     """extras (typed in Settings): {"earning", "pay1", "pay2"} = 'Total Earning' and the DBB payouts shown in
@@ -192,7 +212,8 @@ def process(src, out=None, report_date=None, spec=None, codes=None, total_label=
     dists = []
     for t in tabs:
         sm = t["summary"]
-        dists.append({"code": t["code"], "partner": t["partner"], "name": NAMES.get(t["code"], t["partner"].title()),
+        dists.append({"code": t["code"], "partner": t["partner"], "value_only": t.get("value_only", False),
+                      "name": NAMES.get(t["code"], t["partner"].title()),
                       **{m: sm.get(m) for m in metrics}})
     total = {m: round(sum((d[m] or 0) for d in dists), 2) for m in metrics}
     salesmen = []
@@ -229,7 +250,11 @@ def process(src, out=None, report_date=None, spec=None, codes=None, total_label=
         "brands": BR.brand_table(tabs, rd),
         "types": BR.type_table(tabs, rd),
     }
-    result["psr_layout"] = dist_blocks(result["targets_table"], dists)
+    # Srinagar: one block for the whole HQ (Settings can switch back to one block per distributor)
+    if extras.get("one_block", True) not in (False, "false", "0", 0):
+        result["psr_layout"] = hq_block(result["targets_table"], dists, extras.get("hq"), psr_targets)
+    else:
+        result["psr_layout"] = dist_blocks(result["targets_table"], dists)
     result["extras"] = extras
     if out:
         with zipfile.ZipFile(src) as z:

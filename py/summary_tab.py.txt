@@ -367,14 +367,14 @@ def psr_layout(blocks, rd, st, dbb_labels, extras, pace):
     S.heights[r] = 30
     S.merge(r, 1, r, last,
             f"% ACH: ↑ green = on pace for day {rd.day} of the month ({pace:.0%} or more), → amber = at least half "
-            f"that pace, ↓ red = below. BAL / BTD = what is left (0 once the target is hit). TOTAL = the distributor's "
-            f"own month to date. BILL CUT ACH = days this month with {B.BILL_MIN}+ bills (one bill = one outlet billed "
+            f"that pace, ↓ red = below. BAL / BTD = what is left (0 once the target is hit). TOTAL = month to date of "
+            f"the PSRs' distributors. BILL CUT ACH = days this month with {B.BILL_MIN}+ bills (one bill = one outlet billed "
             "by that PSR that day).", note)
     r = 3
     for b in blocks:
         r += 1
         S.heights[r] = 30
-        S.merge(r, 1, r, 9, f"{b['title']} -", title)
+        S.merge(r, 1, r, 9, b["title"], title)
         S.merge(r, 10, r, last, f"Total Earning - {earning}" if earning else None, earn)
         for half in PSR_HEAD:
             r += 1
