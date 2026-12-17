@@ -32,6 +32,15 @@ INR = '[>=10000000]"₹"##\\,##\\,##\\,##0;[>=100000]"₹"##\\,##\\,##0;"₹"#,#
 NCOL = 9  # columns A..I
 
 
+def channel_text():
+    """Which channels the numbers use, as set in Settings (Srinagar: Selective counts; H.F. Traders in secondary only)."""
+    sel = "General Trade-Selective" in B.CHANNELS
+    t = "GT Retail + GT Wholesale + GT Selective" if sel else "GT Retail + GT Wholesale (GT Selective left out)"
+    if B.VALUE_ONLY:
+        t += "; super stockist (H.F. Traders) in secondary only"
+    return t
+
+
 def daily(tab, rd):
     """CLP billed per date this month, GT Retail + Wholesale (same filter as his pivots)."""
     out = defaultdict(float)
@@ -72,7 +81,7 @@ def layout(tabs, rd, st, brands=None, types=None):
     S.heights[r] = 20
     S.merge(r, 1, r, NCOL,
             f"Report date {rd:%a %d %b %Y}   ·   month to date 1 to {rd.day} {rd:%b}   ·   "
-            "GT Retail + GT Wholesale (GT Selective left out)", sub)
+            + channel_text(), sub)
     S.heights[3] = 8
 
     # ---------------- summary block (his Sheet1, all four done) ----------------
@@ -286,13 +295,15 @@ def layout(tabs, rd, st, brands=None, types=None):
     S.heights[r] = 22
     S.merge(r, 1, r, NCOL, "HOW THESE ARE COUNTED", sect)
     notes = [
-        "TODSEC, MTD, ECO, TLSD: General Trade Retail + Wholesale only, the same filter as the distributor "
-        f"pivots. GT Selective is left out. {B.TOTAL_LABEL} is the total of all the distributors.",
+        f"TODSEC, MTD, ECO, TLSD, bill cut: {channel_text().split(';')[0]}. "
+        + ("Super stockist (H.F. Traders) sales count in TODSEC and MTD only, never in ECO, TLSD, DBB or bill cut. "
+           if B.VALUE_ONLY else "")
+        + f"{B.TOTAL_LABEL} is the total of all the distributors.",
         "DBB1 / DBB2: an outlet counts once for each date it was billed 2 or more pieces of the product that day, "
         "GT Retail only, as in the DBB1 and DBB2 pivots. 1 pc on one day and 1 pc on another day does not count.",
         f"DBB1 products: {B.DBB['DBB1'][0]}. DBB2 products: {B.DBB['DBB2'][0]}. The product list is set in the "
         "tool's settings for each month.",
-        "Made from the four distributor tabs in this file. The numbers on this tab are values, not formulas.",
+        "Made from the distributor tabs in this file. The numbers on this tab are values, not formulas.",
     ]
     for n in notes:
         r += 1
