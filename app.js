@@ -828,7 +828,8 @@ const SEED = {
   salesmen: [{ dist: "SEH", name: "Rashid Dar" }, { dist: "SMS", name: "OMAIR" }, { dist: "SMS", name: "FAISAL" },
     { dist: "SMS", name: "umar danish" }, { dist: "SMS", name: "Muzamil Amin" },
     { dist: "MON", name: "Suhail Najar" }, { dist: "MON", name: "Munshi Afnan Ali" }],
-  targets: { sec: "50.3", tlsd: "9100", eco: "1025", dbb1: "400", dbb2: "470" },
+  // sec = 50.3 L for the 7 PSRs (his PSR sheet) + 19 L for H.F. Traders (super stockist)
+  targets: { sec: "69.3", tlsd: "9100", eco: "1025", dbb1: "400", dbb2: "470" },
   psr_targets: {
     "SEH|Rashid Dar": { sec: "1600000", dbb1: "100", dbb2: "100", tlsd: "2400", eco: "225", bill: "20" },
     "SMS|OMAIR": { sec: "800000", dbb1: "70", dbb2: "100", tlsd: "1600", eco: "170", bill: "20" },
@@ -844,6 +845,13 @@ const SEED = {
 function addSuperStockistCode() {
   const g = general();
   if (Object.keys(g.codes || {}).length && !g.codes["H.F. TRADERS"]) save(KEY.general, { ...g, codes: { ...g.codes, "H.F. TRADERS": "HFT" } });
+}
+// Dec 2026 set up before the H.F. Traders target was added: 50.3 L -> 69.3 L (only if still 50.3)
+function addSuperStockistTarget() {
+  const all = allSettings(), s = all["2026-12"];
+  if (s && s.targets && String(s.targets.sec).trim() === "50.3") {
+    const st = settingsFor("2026-12"); st.targets = { ...st.targets, sec: "69.3" }; storeSettings("2026-12", st);
+  }
 }
 function applySetupLink() {
   if (Object.keys(allSettings()).length || Object.keys(general().codes || {}).length) return;
@@ -922,6 +930,7 @@ function renderSettingsKeep(m) { editing = { month: m }; renderSettings(); }
 
 applySetupLink();
 addSuperStockistCode();
+addSuperStockistTarget();
 wire();
 fetch("products.json").then((r) => r.json()).then((j) => {
   S.catalog = j.items || [];
