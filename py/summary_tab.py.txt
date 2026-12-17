@@ -36,7 +36,7 @@ def daily(tab, rd):
     out = defaultdict(float)
     start = rd.replace(day=1)
     for r in tab["rows"]:
-        if B.norm(r.get("Channel")) in B.CHANNELS and r["_date"] and start <= r["_date"] <= rd:
+        if B.norm(r.get("Channel")) in (B.CHANNELS | B.VALUE_ONLY) and r["_date"] and start <= r["_date"] <= rd:
             out[r["_date"]] += float(r.get("CLP") or 0)
     return out
 

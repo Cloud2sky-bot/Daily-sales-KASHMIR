@@ -558,6 +558,7 @@ function renderSettings() {
   $("l_earn").value = s.layout.earning ?? ""; $("l_pay1").value = s.layout.pay1 ?? ""; $("l_pay2").value = s.layout.pay2 ?? "";
   $("l_billmin").value = s.layout.bill_min ?? "";
   $("l_selective").checked = !!s.layout.selective;
+  $("l_ss").checked = s.layout.ss !== false;
   $("settingsSaved").textContent = s._new ? `Not saved yet for ${monthName(cur)}: products carried over from the month before, targets empty.` : "";
   document.querySelectorAll(".card.dbb").forEach((card) => renderDbb(card));
   psrEdit = JSON.parse(JSON.stringify(s.psr_targets || {}));
@@ -765,7 +766,7 @@ function saveSettingsForm() {
   s.targets = { sec: $("t_sec").value, tlsd: $("t_tlsd").value, eco: $("t_eco").value, dbb1: $("t_dbb1").value, dbb2: $("t_dbb2").value };
   s.psr_targets = JSON.parse(JSON.stringify(psrEdit));
   s.layout = { earning: $("l_earn").value.trim(), pay1: $("l_pay1").value.trim(), pay2: $("l_pay2").value.trim(),
-    bill_min: $("l_billmin").value.trim(), selective: $("l_selective").checked };
+    bill_min: $("l_billmin").value.trim(), selective: $("l_selective").checked, ss: $("l_ss").checked };
   document.querySelectorAll(".card.dbb").forEach((card) => {
     const k = card.dataset.key;
     s.dbb[k].label = card.querySelector(".dbbLabel").value.trim() || s.dbb[k].label;
@@ -822,7 +823,7 @@ function show(view) {
 // Targets come from Aamir's PSR sheet; DBB products are the same as the Panchkula tool.
 const SEED = {
   month: "2026-12", hq: "SRINAGAR HQ",
-  codes: { "MONACO AGENCIES": "MON", "SEHAR AGENCIES": "SEH", "S.M.SADIQ AND CO.": "SMS" },
+  codes: { "MONACO AGENCIES": "MON", "SEHAR AGENCIES": "SEH", "S.M.SADIQ AND CO.": "SMS", "H.F. TRADERS": "HFT" },
   total_label: "AAMIR",
   salesmen: [{ dist: "SEH", name: "Rashid Dar" }, { dist: "SMS", name: "OMAIR" }, { dist: "SMS", name: "FAISAL" },
     { dist: "SMS", name: "umar danish" }, { dist: "SMS", name: "Muzamil Amin" },
@@ -837,8 +838,13 @@ const SEED = {
     "MON|Suhail Najar": { sec: "240000", dbb1: "70", dbb2: "70", tlsd: "1400", eco: "170", bill: "20" },
     "MON|Munshi Afnan Ali": { sec: "240000", dbb1: "70", dbb2: "70", tlsd: "1400", eco: "170", bill: "20" },
   },
-  layout: { pay1: "1500", pay2: "1500", bill_min: "9", selective: true },
+  layout: { pay1: "1500", pay2: "1500", bill_min: "9", selective: true, ss: true },
 };
+// browsers set up before H.F. Traders was added: give it its short code
+function addSuperStockistCode() {
+  const g = general();
+  if (Object.keys(g.codes || {}).length && !g.codes["H.F. TRADERS"]) save(KEY.general, { ...g, codes: { ...g.codes, "H.F. TRADERS": "HFT" } });
+}
 function applySetupLink() {
   if (Object.keys(allSettings()).length || Object.keys(general().codes || {}).length) return;
   try {
@@ -915,6 +921,7 @@ function wire() {
 function renderSettingsKeep(m) { editing = { month: m }; renderSettings(); }
 
 applySetupLink();
+addSuperStockistCode();
 wire();
 fetch("products.json").then((r) => r.json()).then((j) => {
   S.catalog = j.items || [];

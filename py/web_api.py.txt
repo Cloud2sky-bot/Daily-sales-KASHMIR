@@ -177,6 +177,10 @@ def process(src, out=None, report_date=None, spec=None, codes=None, total_label=
     B.CHANNELS.update({"General Trade-Retail", "General Trade-Wholesale"})
     if extras.get("selective") in (True, "true", "1", 1):
         B.CHANNELS.add("General Trade-Selective")
+    # super stockist (H.F. Traders): sale counts in secondary only; on unless switched off in Settings
+    B.VALUE_ONLY.clear()
+    if extras.get("ss", True) not in (False, "false", "0", 0):
+        B.VALUE_ONLY.add("Super Stockist")
     B.make_dbb(spec or DEFAULT_SPEC)
     if codes is not None or total_label:
         B.set_codes(codes, total_label)

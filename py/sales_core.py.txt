@@ -30,6 +30,9 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 
 CHANNELS = {"General Trade-Retail", "General Trade-Wholesale"}  # his pivot filter
+# channels whose sale counts in secondary (TODSEC/MTD) only - never in ECO, TLSD, DBB or bill cut
+# (Srinagar: the super stockist H.F. Traders, when ticked in Settings)
+VALUE_ONLY = set()
 
 # Real distributor codes / total-column label live in local_names.py, which is NOT published with
 # the web tool; the web tool passes the same values from its settings (set_codes).
@@ -176,7 +179,7 @@ def read_tabs(path):
         if not rows:
             continue
         # a super stockist tab (sales to sub-distributors) is tracked separately, not in the daily summary
-        if all(norm(d.get("Channel")) == "Super Stockist" for d in rows):
+        if all(norm(d.get("Channel")) == "Super Stockist" for d in rows) and "Super Stockist" not in VALUE_ONLY:
             continue
         # the col A header is sometimes typed over by hand (Punjab had a time in A1),
         # so take the distributor name from the first data cell of column A
@@ -189,13 +192,15 @@ def read_tabs(path):
 
 def summarise(tab, report_date):
     month_start = report_date.replace(day=1)
-    rows = [r for r in tab["rows"] if norm(r.get("Channel")) in CHANNELS]
-    mtd = [r for r in rows if r["_date"] and month_start <= r["_date"] <= report_date]
-    today = [r for r in mtd if r["_date"] == report_date]
+    in_month = lambda r: r["_date"] and month_start <= r["_date"] <= report_date
+    # value rows: secondary sale (incl. VALUE_ONLY channels); count rows: ECO, TLSD, bill cut
+    vmtd = [r for r in tab["rows"] if norm(r.get("Channel")) in (CHANNELS | VALUE_ONLY) and in_month(r)]
+    mtd = [r for r in vmtd if norm(r.get("Channel")) in CHANNELS]
+    today = [r for r in vmtd if r["_date"] == report_date]
     clp = lambda rs: round(sum(float(r.get("CLP") or 0) for r in rs), 2)
     out = {
         "TODSEC": clp(today) if today else None,  # blank when nothing billed today, like his sheet
-        "MTD": clp(mtd),
+        "MTD": clp(vmtd),
         "ECO": len({norm(r.get("Purchase Point")) for r in mtd}),
         "TLSD": len(mtd),
     }
@@ -212,16 +217,17 @@ def summarise(tab, report_date):
         out[key] = len(hits)
         detail += [(key, p, d, o, q) for (p, d, o), q in hits]
     psr = defaultdict(list)
-    for r in mtd:
+    for r in vmtd:
         psr[norm(r.get("PSR Name"))].append(r)
-    by_psr = [(name, clp(rs), len({norm(r.get("Purchase Point")) for r in rs}), len(rs))
+    counted = lambda rs: [r for r in rs if norm(r.get("Channel")) in CHANNELS]
+    by_psr = [(name, clp(rs), len({norm(r.get("Purchase Point")) for r in counted(rs)}), len(counted(rs)))
               for name, rs in sorted(psr.items(), key=lambda kv: kv[0].lower())]
     by_psr.append(("Grand Total", out["MTD"], out["ECO"], out["TLSD"]))
     # per salesman: today's sale and DBB counts (kept apart so by_psr stays his pivot's shape)
     psr_extra = {}
     for name, rs in psr.items():
         t_rs = [r for r in rs if r["_date"] == report_date]
-        psr_extra[name] = {"TODSEC": clp(t_rs) if t_rs else None, "BILL": bill_days(rs),
+        psr_extra[name] = {"TODSEC": clp(t_rs) if t_rs else None, "BILL": bill_days(counted(rs)),
                            **{k: sum(1 for d in detail if d[0] == k and d[1] == name) for k in DBB}}
     tab["psr_extra"], tab["dbb_detail"] = psr_extra, detail
     return out, by_psr
