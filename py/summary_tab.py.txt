@@ -22,6 +22,7 @@ import xlsx_tab as X
 
 TAB = "Summary"
 PSR_TAB = "PSR Targets"
+SUB_TAB = "Sub DB"
 try:
     from local_names import NAMES  # real display names, not published with the web tool
 except ImportError:
@@ -412,6 +413,58 @@ def psr_layout(blocks, rd, st, dbb_labels, extras, pace):
             r += 1
             S.heights[r] = 10
         r += 1
+    return S
+
+
+# ---------------------------------------------------------------- Sub DB tab (Srinagar: H.F. Traders only)
+# His sheet: SUB DB NAME / SSR NAME / Town / <MON> TGT / Ach / ACH %, a TOTAL row per SSR (orange) and
+# ALL TOTAL (yellow).
+def subdb_layout(table, rd, st):
+    S = X.Sheet()
+    for c, w in {1: 30, 2: 20, 3: 24, 4: 14, 5: 14, 6: 10}.items():
+        S.widths[c] = w
+    edge = {s: ("thin", "000000") for s in ("left", "right", "top", "bottom")}
+
+    def cell(**k):
+        k.setdefault("border", edge)
+        k.setdefault("h", "center")
+        return st.xf(**k)
+    S.heights[1] = 28
+    S.merge(1, 1, 1, 6, f"SUB-DISTRIBUTORS  ·  H.F. TRADERS  ·  {rd:%d %b %Y}  ·  month to date (1 to {rd.day} {rd:%b})",
+            st.xf(size=13, bold=True, color="FFFFFF", fill=NAVY, indent=1))
+    r = 3
+    S.heights[r] = 22
+    for c, h in enumerate(["SUB DB NAME", "SSR NAME", "Town", f"{table['month']} TGT", "Ach", "ACH %"], 1):
+        S.set(r, c, h, cell(size=12, bold=True, fill="FFFF00"))
+    ORANGE = "F4B183"
+    for g in table["groups"]:
+        for row in g["rows"]:
+            r += 1
+            S.heights[r] = 18
+            S.set(r, 1, row["name"], cell(bold=True))
+            S.set(r, 2, (row["ssr"] or "").upper(), cell(bold=True))
+            S.set(r, 3, row["town"] or None, cell(size=10, bold=True))
+            S.set(r, 4, row["tgt"], cell(fmt=IND, h="right"))
+            S.set(r, 5, row["ach"], cell(fmt=IND, h="right"))
+            S.set(r, 6, row["pct"], cell(fmt="0%", bold=True))
+        r += 1
+        S.heights[r] = 18
+        t = g["total"]
+        S.set(r, 1, "TOTAL", cell(bold=True, fill=ORANGE))
+        S.set(r, 2, (g["ssr"] or "").upper(), cell(bold=True, fill=ORANGE))
+        S.set(r, 3, None, cell(fill=ORANGE))
+        S.set(r, 4, t["tgt"], cell(fmt=IND, bold=True, fill=ORANGE, h="right"))
+        S.set(r, 5, t["ach"], cell(fmt=IND, bold=True, fill=ORANGE, h="right"))
+        S.set(r, 6, t["pct"], cell(fmt="0%", bold=True, fill=ORANGE))
+    r += 1
+    S.heights[r] = 20
+    t = table["total"]
+    S.set(r, 1, "ALL TOTAL", cell(bold=True, fill="FFFF00"))
+    S.set(r, 2, None, cell(fill="FFFF00"))
+    S.set(r, 3, None, cell(fill="FFFF00"))
+    S.set(r, 4, t["tgt"], cell(fmt=IND, bold=True, fill="FFFF00", h="right"))
+    S.set(r, 5, t["ach"], cell(fmt=IND, bold=True, fill="FFFF00", h="right"))
+    S.set(r, 6, t["pct"], cell(fmt="0%", bold=True, fill="FFFF00"))
     return S
 
 

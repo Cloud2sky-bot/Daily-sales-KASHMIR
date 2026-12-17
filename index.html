@@ -79,6 +79,12 @@
         <div class="scroll"><div id="psrLayout"></div></div>
       </div>
 
+      <div class="card hidden" id="subdbCard">
+        <h2>Sub-distributors · H.F. Traders <span class="muted small">(month to date · H.F. Traders sheet only · targets in Settings · also the "Sub DB" tab of the Excel)</span></h2>
+        <div class="scroll"><table id="subdbTable" class="tbl subdb"></table></div>
+        <div class="muted small" id="subdbNote" style="margin-top:8px"></div>
+      </div>
+
       <div class="card">
         <div class="card-head">
           <h2>Brand and sub-brand <span class="muted small">(click a row to open or close it · outlets = distribution)</span></h2>
@@ -166,6 +172,13 @@
       </div>
       <div class="scroll"><table id="psrTargets" class="tbl inputs"></table></div>
       <div class="muted small" id="psrSum" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Sub-distributor targets for the month <span class="muted small">(H.F. Traders)</span></h2>
+        <div class="buttons"><button type="button" id="subCopy">Copy last month's</button><button type="button" id="subFromFile">Add sub-DBs from the last file</button></div></div>
+      <div class="muted small" style="margin-bottom:8px">Names must match the sub-distributor (Purchase Point) name in the H.F. Traders sheet; capitals and extra spaces don't matter. Rows are grouped and totalled by SSR name, in this order.</div>
+      <div class="scroll"><table id="subdbEdit" class="tbl inputs subedit"></table></div>
+      <div class="buttons" style="margin-top:8px"><button type="button" id="subAdd">Add a sub-distributor</button><span class="muted small" id="subSum"></span></div>
     </div>
     <div class="card">
       <h2>Distributors <span class="muted small">(same every month)</span></h2>

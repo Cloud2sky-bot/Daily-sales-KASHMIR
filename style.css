@@ -145,3 +145,19 @@ table.lay td.down { background: #ffc7ce; color: #9c0006; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 @media (max-width: 600px) { .top { padding: 10px 14px; gap: 10px; } .status { margin-left: 0; width: 100%; } .tab { padding: 8px 12px; } }
+
+/* Sub-distributor report (his sheet: yellow header, orange SSR totals, yellow all-total) */
+.tbl.subdb th { background: #ffff00 !important; color: #000; font-weight: 700; }
+.tbl.subdb td { font-weight: 600; }
+.tbl.subdb td.nm, .tbl.subdb td.left { text-align: left; }
+.tbl.subdb td.town { font-size: 12px; }
+.tbl.subdb tr.grp td { background: #f4b183 !important; font-weight: 700; }
+.tbl.subdb tr.all td { background: #ffff00 !important; font-weight: 700; }
+.tbl.subdb .new { font-size: 11px; font-weight: 400; color: #8a5a00; margin-left: 6px; }
+.tbl.subedit td input { width: 100%; min-width: 120px; text-align: left; }
+.tbl.subedit td input.tg { min-width: 100px; text-align: right; }
+.tbl.subedit td button { padding: 4px 10px; }
+.tbl.subdb th, .tbl.subdb td { text-align: center; }
+.tbl.subdb th.left, .tbl.subdb td.nm { text-align: left; }
+.tbl.subdb td:nth-child(4), .tbl.subdb td:nth-child(5) { text-align: right; }
+.tbl.subedit th { text-align: left; }

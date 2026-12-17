@@ -130,7 +130,9 @@ function settingsFor(month) {
   // new month: carry over the message lines and DBB products, never the targets
   const prev = Object.keys(all).filter((m) => m < month).sort().pop();
   const base = prev ? all[prev] : {};
-  return fill({ greeting: base.greeting, hq: base.hq, dbb: base.dbb, spark: base.spark, layout: base.layout, targets: {}, _new: true });
+  // sub-distributors: same names, SSR and town; targets empty like the salesmen's
+  const subdb = (base.subdb || []).map((r) => ({ ...r, tgt: "" }));
+  return fill({ greeting: base.greeting, hq: base.hq, dbb: base.dbb, spark: base.spark, layout: base.layout, subdb, targets: {}, _new: true });
 }
 function fill(s) {
   return {
@@ -140,6 +142,7 @@ function fill(s) {
     dbb: s.dbb ?? JSON.parse(JSON.stringify(DEFAULT_DBB)),
     spark: s.spark ?? "",
     psr_targets: s.psr_targets ?? {},
+    subdb: s.subdb ?? [],
     layout: s.layout ?? {},   // PSR Targets headers: { earning, pay1, pay2 }
     _new: !!s._new,
   };
@@ -256,7 +259,7 @@ function run(reportDate) {
   const g = general();
   const res = pyCall(
     "a = json.loads(ARGS)\njson.dumps(web_api.process('/home/pyodide/in.xlsx', '/home/pyodide/out.xlsx', a['rd'], a['spec'], a['codes'], a['total'], a['psr'], a['extras']))",
-    { rd: reportDate, spec: st.dbb, codes: g.codes, total: g.total_label, psr: st.psr_targets, extras: { ...st.layout, hq: st.hq } });
+    { rd: reportDate, spec: st.dbb, codes: g.codes, total: g.total_label, psr: st.psr_targets, extras: { ...st.layout, hq: st.hq, subdb: st.subdb } });
   S.res = res;
   S.outBytes = S.py.FS.readFile("/home/pyodide/out.xlsx");
   save(KEY.items, { month: res.month, file: S.fileName, items: res.items,
@@ -419,6 +422,7 @@ function renderTargets(res, st) {
     h += `</div>`;
   }
   $("psrLayout").innerHTML = h;
+  renderSubdb(res);
 }
 
 // ---------------------------------------------------------------- brands
@@ -563,6 +567,8 @@ function renderSettings() {
   document.querySelectorAll(".card.dbb").forEach((card) => renderDbb(card));
   psrEdit = JSON.parse(JSON.stringify(s.psr_targets || {}));
   renderPsr();
+  subEdit = JSON.parse(JSON.stringify(s.subdb || []));
+  renderSubEdit();
   const g = general();
   const dists = (load(KEY.items, {}).dists) || Object.entries(g.codes).map(([partner, code]) => ({ partner, code }));
   $("s_total").value = g.total_label;
@@ -765,6 +771,8 @@ function saveSettingsForm() {
   s.hq = $("s_hq").value.trim();
   s.targets = { sec: $("t_sec").value, tlsd: $("t_tlsd").value, eco: $("t_eco").value, dbb1: $("t_dbb1").value, dbb2: $("t_dbb2").value };
   s.psr_targets = JSON.parse(JSON.stringify(psrEdit));
+  s.subdb = subEdit.map((r) => ({ name: (r.name || "").trim(), ssr: (r.ssr || "").trim(), town: (r.town || "").trim(), tgt: String(r.tgt ?? "").trim() }))
+    .filter((r) => r.name);
   s.layout = { earning: $("l_earn").value.trim(), pay1: $("l_pay1").value.trim(), pay2: $("l_pay2").value.trim(),
     bill_min: $("l_billmin").value.trim(), selective: $("l_selective").checked, ss: $("l_ss").checked };
   document.querySelectorAll(".card.dbb").forEach((card) => {
@@ -840,6 +848,28 @@ const SEED = {
     "MON|Munshi Afnan Ali": { sec: "240000", dbb1: "70", dbb2: "70", tlsd: "1400", eco: "170", bill: "20" },
   },
   layout: { pay1: "1500", pay2: "1500", bill_min: "9", selective: true, ss: true },
+  // Sub-distributors of H.F. Traders (his SUB DB sheet). Adil Enterprises and Ahmad Traders are billed by
+  // SUHAIL REYAZ in the file (his sheet named Sahil Shafi but counted them in Suhail's total).
+  subdb: [
+    {"name": "Friends Trading Agencies", "ssr": "SAHIL SHAFI", "town": "Nascent 1", "tgt": "400000"},
+    {"name": "F.A TRADERS", "ssr": "SAHIL SHAFI", "town": "Nascent 1", "tgt": "110000"},
+    {"name": "BIGG BAZZAR", "ssr": "SAHIL SHAFI", "town": "Nascent 2", "tgt": "165000"},
+    {"name": "WASIL", "ssr": "SAHIL SHAFI", "town": "Nascent 3", "tgt": "200000"},
+    {"name": "BURHAAN AGENCIES", "ssr": "SAHIL SHAFI", "town": "Nascent 3", "tgt": "148500"},
+    {"name": "FAIR DEAL MULTIVENTURES", "ssr": "SAHIL SHAFI", "town": "Nascent 1", "tgt": "500000"},
+    {"name": "K .B. ENTERPRISES", "ssr": "SUHAIL REYAZ", "town": "Nascent 3", "tgt": "165000"},
+    {"name": "JEELANI PAHRMACEUTICALS", "ssr": "SUHAIL REYAZ", "town": "Nascent 1", "tgt": "200000"},
+    {"name": "KARGIL ENTERPIRSES", "ssr": "SUHAIL REYAZ", "town": "Nascent 3- Ashwamedha", "tgt": "70000"},
+    {"name": "SHAMIM AGENCIES", "ssr": "SUHAIL REYAZ", "town": "Nascent 1", "tgt": "500000"},
+    {"name": "A R TRADERS", "ssr": "SUHAIL REYAZ", "town": "Nascent 3- Ashwamedha", "tgt": "200000"},
+    {"name": "ADIL ENTERPRISES", "ssr": "SUHAIL REYAZ", "town": "Nascent 1", "tgt": "210000"},
+    {"name": "AHMAD TRADERS", "ssr": "SUHAIL REYAZ", "town": "Nascent 2", "tgt": "155000"},
+    {"name": "BIN TRADERS", "ssr": "AAKIF HUSSAIN", "town": "Nascent 1", "tgt": "200000"},
+    {"name": "MIR ENTERPRISES", "ssr": "AAKIF HUSSAIN", "town": "Nascent 2", "tgt": "280000"},
+    {"name": "DAR TRADING AGENCY", "ssr": "AAKIF HUSSAIN", "town": "Nascent 1", "tgt": "308000"},
+    {"name": "AL HAYAT", "ssr": "AAKIF HUSSAIN", "town": "Nascent 1", "tgt": "450000"},
+    {"name": "SOFI ENTERPRISES", "ssr": "AAKIF HUSSAIN", "town": "Nascent 2", "tgt": "300000"},
+  ],
 };
 // browsers set up before H.F. Traders was added: give it its short code
 function addSuperStockistCode() {
@@ -853,6 +883,11 @@ function addSuperStockistTarget() {
     const st = settingsFor("2026-12"); st.targets = { ...st.targets, sec: "69.3" }; storeSettings("2026-12", st);
   }
 }
+// Dec 2026 set up before the sub-distributor list was added
+function addSubdbSeed() {
+  const all = allSettings(), s = all["2026-12"];
+  if (s && !s.subdb) { const st = settingsFor("2026-12"); st.subdb = JSON.parse(JSON.stringify(SEED.subdb)); storeSettings("2026-12", st); }
+}
 function applySetupLink() {
   if (Object.keys(allSettings()).length || Object.keys(general().codes || {}).length) return;
   try {
@@ -864,6 +899,7 @@ function applySetupLink() {
     if (cfg.dbb) s.dbb = cfg.dbb;
     if (cfg.psr_targets) s.psr_targets = JSON.parse(JSON.stringify(cfg.psr_targets));
     if (cfg.layout) s.layout = { ...s.layout, ...cfg.layout };
+    if (cfg.subdb) s.subdb = JSON.parse(JSON.stringify(cfg.subdb));
     storeSettings(month, s);
     if (cfg.codes || cfg.total_label || cfg.salesmen) {
       const g = general(), known = [...(g.salesmen || [])];
@@ -925,12 +961,74 @@ function wire() {
   $("psrAddBtn").onclick = addSalesman;
   $("psrAddName").onkeydown = (e) => { if (e.key === "Enter") addSalesman(); };
   $("psrWhat").onchange = renderPsr;
+  $("subAdd").onclick = () => { subEdit.push({ name: "", ssr: subEdit.length ? subEdit[subEdit.length - 1].ssr : "", town: "", tgt: "" }); renderSubEdit(); };
+  $("subCopy").onclick = () => {
+    const all = allSettings(), cur = editing.month;
+    const prev = Object.keys(all).filter((m) => m < cur && (all[m].subdb || []).some((r) => num(r.tgt))).sort().pop();
+    if (!prev) { toast("No earlier month has sub-distributor targets."); return; }
+    subEdit = JSON.parse(JSON.stringify(all[prev].subdb));
+    renderSubEdit();
+    $("settingsSaved").textContent = `Copied from ${monthName(prev)}. Click Save settings to keep them.`;
+  };
+  $("subFromFile").onclick = () => {
+    const extra = (S.res && S.res.subdb ? S.res.subdb.groups.flatMap((g) => g.rows) : []).filter((r) => !r.listed);
+    if (!S.res) { toast("Drop a file on the Today page first."); return; }
+    if (!extra.length) { toast("Every sub-distributor billed in the last file is already in the list."); return; }
+    for (const r of extra) subEdit.push({ name: r.name, ssr: r.ssr, town: "", tgt: "" });
+    renderSubEdit();
+    toast(`Added ${extra.length}. Type their targets, then Save settings.`);
+  };
+}
+
+// ---------------------------------------------------------------- sub-distributors (H.F. Traders)
+let subEdit = []; // working copy of the month's sub-distributor rows while on Settings
+const pct0 = (x) => (x == null ? "" : Math.round(x * 100) + "%");
+function renderSubdb(res) {
+  const t = res.subdb, card = $("subdbCard");
+  card.classList.toggle("hidden", !t);
+  if (!t) return;
+  const f = (x) => (x == null ? "" : Math.round(x).toLocaleString("en-IN"));
+  let h = `<tr><th class="left">SUB DB NAME</th><th>SSR NAME</th><th>Town</th><th>${esc(t.month)} TGT</th><th>Ach</th><th>ACH %</th></tr>`;
+  let unlisted = 0;
+  for (const g of t.groups) {
+    for (const r of g.rows) {
+      if (!r.listed) unlisted++;
+      h += `<tr><td class="nm">${esc(r.name)}${r.listed ? "" : `<span class="new">not in Settings</span>`}</td><td>${esc((r.ssr || "").toUpperCase())}</td>` +
+        `<td class="town">${esc(r.town || "")}</td><td>${f(r.tgt)}</td><td>${f(r.ach)}</td><td>${pct0(r.pct)}</td></tr>`;
+    }
+    h += `<tr class="grp"><td class="nm">TOTAL</td><td>${esc((g.ssr || "").toUpperCase())}</td><td></td><td>${f(g.total.tgt)}</td><td>${f(g.total.ach)}</td><td>${pct0(g.total.pct)}</td></tr>`;
+  }
+  h += `<tr class="all"><td class="nm">ALL TOTAL</td><td></td><td></td><td>${f(t.total.tgt)}</td><td>${f(t.total.ach)}</td><td>${pct0(t.total.pct)}</td></tr>`;
+  $("subdbTable").innerHTML = h;
+  $("subdbNote").textContent = unlisted ? `${unlisted} sub-distributor${unlisted > 1 ? "s" : ""} billed this month ${unlisted > 1 ? "are" : "is"} not in Settings yet, so ${unlisted > 1 ? "they have" : "it has"} no target.` : "";
+}
+function renderSubEdit() {
+  let h = `<tr><th class="left">Sub DB name</th><th class="left">SSR name</th><th class="left">Town</th><th>Target (₹)</th><th></th></tr>`;
+  subEdit.forEach((r, i) => {
+    h += `<tr><td><input type="text" class="subIn" data-i="${i}" data-f="name" value="${esc(r.name || "")}"></td>` +
+      `<td><input type="text" class="subIn" data-i="${i}" data-f="ssr" value="${esc(r.ssr || "")}"></td>` +
+      `<td><input type="text" class="subIn" data-i="${i}" data-f="town" value="${esc(r.town || "")}"></td>` +
+      `<td><input type="number" min="0" step="1" class="subIn tg" data-i="${i}" data-f="tgt" value="${esc(r.tgt ?? "")}"></td>` +
+      `<td><button type="button" class="subDel" data-i="${i}" aria-label="Remove ${esc(r.name || "row")}">✕</button></td></tr>`;
+  });
+  if (!subEdit.length) h += `<tr><td colspan="5" class="left muted">No sub-distributors yet. Add them here, or drop a file and click "Add sub-DBs from the last file".</td></tr>`;
+  $("subdbEdit").innerHTML = h;
+  document.querySelectorAll(".subIn").forEach((el) => (el.oninput = () => { subEdit[+el.dataset.i][el.dataset.f] = el.value; subSum(); }));
+  document.querySelectorAll(".subDel").forEach((b) => (b.onclick = () => { subEdit.splice(+b.dataset.i, 1); renderSubEdit(); }));
+  subSum();
+}
+function subSum() {
+  const by = {};
+  let all = 0;
+  for (const r of subEdit) { const v = num(r.tgt) || 0; all += v; const k = (r.ssr || "—").trim().toUpperCase(); by[k] = (by[k] || 0) + v; }
+  $("subSum").textContent = subEdit.length ? "  Targets: " + Object.entries(by).map(([k, v]) => `${k} ₹${v.toLocaleString("en-IN")}`).join(" · ") + ` · all ₹${all.toLocaleString("en-IN")}` : "";
 }
 function renderSettingsKeep(m) { editing = { month: m }; renderSettings(); }
 
 applySetupLink();
 addSuperStockistCode();
 addSuperStockistTarget();
+addSubdbSeed();
 wire();
 fetch("products.json").then((r) => r.json()).then((j) => {
   S.catalog = j.items || [];

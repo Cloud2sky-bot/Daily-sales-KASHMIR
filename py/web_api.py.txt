@@ -8,7 +8,7 @@ import calendar
 import datetime as dt
 import os
 import zipfile
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 import sales_core as B
 import brands as BR
@@ -165,6 +165,67 @@ def dist_blocks(rows, dists):
     return out
 
 
+def _key(s):
+    return " ".join(str(s or "").upper().split())
+
+
+def subdb_table(tabs, rd, spec):
+    """Sub-distributor report (Srinagar): H.F. Traders only - the value-only (super stockist) tabs, never the
+    PSR distributors. Ach = CLP billed to each sub-distributor (Purchase Point) this month up to the report
+    date. Rows, SSR, town and target come from Settings and are grouped by SSR (in the order typed); a
+    sub-distributor billed but not in Settings is added under the SSR who billed it, with no target.
+    Names match ignoring capitals and extra spaces; an SSR from the file matches a typed SSR that starts the
+    same way (Aakif Hussain Wani = AAKIF HUSSAIN)."""
+    start = rd.replace(day=1)
+    ach, who, shown = defaultdict(float), defaultdict(Counter), {}
+    for t in tabs:
+        if not t.get("value_only"):
+            continue
+        for r in t["rows"]:
+            d = r["_date"]
+            if not d or not (start <= d <= rd):
+                continue
+            k = _key(r.get("Purchase Point"))
+            ach[k] += float(r.get("CLP") or 0)
+            who[k][B.norm(r.get("PSR Name"))] += 1
+            shown.setdefault(k, B.norm(r.get("Purchase Point")))
+    spec = [s for s in (spec or []) if str(s.get("name") or "").strip()]
+    if not ach and not spec:
+        return None
+    rows, used = [], set()
+    for s in spec:
+        name = str(s["name"]).strip()
+        used.add(_key(name))
+        rows.append({"name": name, "ssr": str(s.get("ssr") or "").strip(), "town": str(s.get("town") or "").strip(),
+                     "tgt": _target(s.get("tgt")), "ach": round(ach.get(_key(name), 0), 2), "listed": True})
+    typed = []
+    for r in rows:
+        if r["ssr"] and r["ssr"] not in typed:
+            typed.append(r["ssr"])
+
+    def ssr_for(data_name):
+        k = _key(data_name)
+        for t in typed:
+            if k.startswith(_key(t)) or _key(t).startswith(k):
+                return t
+        return data_name
+    for k in sorted(k for k in ach if k not in used):
+        rows.append({"name": shown[k], "ssr": ssr_for(who[k].most_common(1)[0][0]), "town": "", "tgt": None,
+                     "ach": round(ach[k], 2), "listed": False})
+    pct = lambda t, a: (a / t) if t else None
+    groups = {}
+    for r in rows:
+        r["pct"] = pct(r["tgt"], r["ach"])
+        groups.setdefault(_key(r["ssr"]), {"ssr": r["ssr"], "rows": []})["rows"].append(r)
+
+    def total(rs):
+        tg = [r["tgt"] for r in rs if r["tgt"] is not None]
+        t, a = (sum(tg) if tg else None), round(sum(r["ach"] for r in rs), 2)
+        return {"tgt": t, "ach": a, "pct": pct(t, a)}
+    out = [{"ssr": g["ssr"], "rows": g["rows"], "total": total(g["rows"])} for g in groups.values()]
+    return {"groups": out, "total": total(rows), "month": rd.strftime("%b").upper()}
+
+
 def hq_block(rows, dists, hq, psr_targets):
     """Srinagar layout: every PSR in one block titled with the HQ name, no distributor names; salesmen of a
     value-only tab (the super stockist, H.F. Traders) are left out. Order: as in Settings' salesman targets,
@@ -256,6 +317,7 @@ def process(src, out=None, report_date=None, spec=None, codes=None, total_label=
     else:
         result["psr_layout"] = dist_blocks(result["targets_table"], dists)
     result["extras"] = extras
+    result["subdb"] = subdb_table(tabs, rd, extras.get("subdb"))
     if out:
         with zipfile.ZipFile(src) as z:
             st = X.Styles(z.read("xl/styles.xml").decode("utf-8"))
@@ -270,14 +332,21 @@ def process(src, out=None, report_date=None, spec=None, codes=None, total_label=
         name, pname = free(ST.TAB), free(ST.PSR_TAB)
         sheet = ST.layout(tabs, rd, st, brands=result["brands"], types=result["types"])
         psheet = ST.psr_layout(result["psr_layout"], rd, st, result["dbb_labels"], extras, result["pace"])
+        sname = free(ST.SUB_TAB) if result["subdb"] else None
+        ssheet = ST.subdb_layout(result["subdb"], rd, st) if result["subdb"] else None
         styles = st.patched()
         step = out + ".step1"
         changed = set(X.inject(src, step, name, sheet.xml(tab_color=ST.NAVY), styles, position=0))
+        step2 = out + ".step2"
         try:
-            # PSR Targets goes first: it is the table he sends the team
-            changed |= set(X.inject(step, out, pname, psheet.xml(tab_color="FFC000"), styles, position=0))
+            # PSR Targets goes first: it is the table he sends the team; Sub DB (H.F. Traders) after it
+            changed |= set(X.inject(step, step2 if ssheet else out, pname, psheet.xml(tab_color="FFC000"), styles, position=0))
+            if ssheet:
+                changed |= set(X.inject(step2, out, sname, ssheet.xml(tab_color="ED7D31", landscape=False), styles, position=1))
         finally:
-            os.remove(step)
+            for p in (step, step2):
+                if os.path.exists(p):
+                    os.remove(p)
         X.verify(src, out, changed)
-        result["tab_name"], result["psr_tab_name"] = name, pname
+        result["tab_name"], result["psr_tab_name"], result["sub_tab_name"] = name, pname, sname
     return result
