@@ -75,7 +75,7 @@ const parseDoc = (snap) => { try { return snap && snap.exists ? JSON.parse(snap.
 async function initDb() {
   let db = null;
   try { db = window.claude && window.claude.use ? await window.claude.use("db") : null; } catch { db = null; }
-  if (!db) { setSync("Saved in this browser only. Use Backup now and then."); return; }
+  if (!db) { setSync(""); return; }
   setSync("Loading your saved days…");
   try {
     const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 10000));
