@@ -343,7 +343,7 @@ function paceHtml(total, targets, rd) {
 
 function renderSummary(res, st) {
   const codes = res.codes, tg = st.targets || {};
-  const labels = { ...METRIC_TEXT, DBB1: `Outlet-days with 2+ pcs of ${res.dbb_labels.DBB1}`, DBB2: `Outlet-days with 2+ pcs of ${res.dbb_labels.DBB2}` };
+  const labels = { ...METRIC_TEXT, DBB1: `Shops billed 2+ pcs this month of ${res.dbb_labels.DBB1}`, DBB2: `Shops billed 2+ pcs this month of ${res.dbb_labels.DBB2}` };
   const names = { DBB1: "DBB 1", DBB2: "DBB 2" };
   let h = `<tr><th>Code</th><th style="text-align:left">What it means</th>${codes.map((c) => `<th>${c}</th>`).join("")}<th class="total">${esc(res.total_label)}</th><th>Target</th><th>Done</th></tr>`;
   for (const m of ["TODSEC", "MTD", "ECO", "TLSD", "DBB1", "DBB2"]) {

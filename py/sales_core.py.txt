@@ -61,6 +61,10 @@ NEEDED = ["Date", "Purchase Point", "Purchase Point Code", "PSR Name", "Channel"
 # where the outlet was billed 2+ pieces of the focus products that day.
 DBB_CHANNELS = {"General Trade-Retail"}
 DBB_MIN_PCS = 2
+# Srinagar (17 Dec 2026): a shop counts once a month when its pieces this month add up to 2+ (1 pc today and
+# 1 pc at month end counts; 2 pcs on 3 days still counts once). False = the Panchkula rule (2+ pcs on one day,
+# each such day counts).
+DBB_PER_MONTH = True
 
 # Bill cut (his voice note, 10 Dec 2026): "per day 9 bill banane hote hain" - a day counts when the PSR made
 # 9 or more bills that day; the monthly target is a number of such days (15). The file has no bill number, so
@@ -205,18 +209,21 @@ def summarise(tab, report_date):
         "ECO": len({norm(r.get("Purchase Point")) for r in mtd}),
         "TLSD": len(mtd),
     }
-    # DBB: outlet-days with 2+ pcs of the focus products, GT-Retail only (his DBB pivots)
+    # DBB: GT-Retail only. DBB_PER_MONTH: shops with 2+ pcs this month (once each); else outlet-days with 2+ pcs
     dbb_rows = [r for r in tab["rows"] if norm(r.get("Channel")) in DBB_CHANNELS
                 and r["_date"] and month_start <= r["_date"] <= report_date]
-    detail = []  # (measure, psr, date, outlet, pcs)
+    detail = []  # (measure, psr, date, outlet, pcs); per month: date = the shop's last bill of the product
     for key, (_label, rule) in DBB.items():
-        pcs = defaultdict(float)
+        pcs, last = defaultdict(float), {}
         for r in dbb_rows:
             if rule(r):
-                pcs[(norm(r.get("PSR Name")), r["_date"], norm(r.get("Purchase Point")))] += float(r.get("Quantity") or 0)
-        hits = sorted((k, q) for k, q in pcs.items() if q >= DBB_MIN_PCS)
+                p, o = norm(r.get("PSR Name")), norm(r.get("Purchase Point"))
+                k = (p, None, o) if DBB_PER_MONTH else (p, r["_date"], o)
+                pcs[k] += float(r.get("Quantity") or 0)
+                last[k] = max(last.get(k, r["_date"]), r["_date"])
+        hits = sorted(((k, q) for k, q in pcs.items() if q >= DBB_MIN_PCS), key=lambda kq: (kq[0][0], kq[0][2], last[kq[0]]))
         out[key] = len(hits)
-        detail += [(key, p, d, o, q) for (p, d, o), q in hits]
+        detail += [(key, p, last[(p, d, o)], o, q) for (p, d, o), q in hits]
     psr = defaultdict(list)
     for r in vmtd:
         psr[norm(r.get("PSR Name"))].append(r)
